@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><script>window["__codeletBootstrap__"]=JSON.parse('{"A":"A","B":"20260702-05-84893f2"}');</script><script src="/_sdk/f432b76fb310b513.telemetry_sdk.js" integrity="sha512-9FJQ55EKmmqhyyik8BhrMVfm0+iYYfb8uOlRsjtkxJMEI97qOVEI4PnHohDjQAtvAep0IOEpdQ64eki0sz62ug=="></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Movement Interpreter Demo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        .camera-feed {
+            position: relative;
+            overflow: hidden;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+        }
+        .detection-box {
+            position: absolute;
+            border: 2px dashed #4ade80;
+            border-radius: 4px;
+            transition: all 0.3s ease;
+        }
+        .gesture-indicator {
+            position: absolute;
+            background-color: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 14px;
+            transition: all 0.3s ease;
+        }
+        .status-dot {
+            height: 10px;
+            width: 10px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        .status-dot.active {
+            background-color: #4ade80;
+            box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.3);
+        }
+        .status-dot.inactive {
+            background-color: #f87171;
+        }
+        .gesture-history {
+            height: 200px;
+            overflow-y: auto;
+        }
+        .gesture-history::-webkit-scrollbar {
+            width: 6px;
+        }
+        .gesture-history::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.1);
+        }
+        .gesture-history::-webkit-scrollbar-thumb {
+            background-color: rgba(255, 255, 255, 0.3);
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+    <div class="max-w-5xl mx-auto">
+        <div class="bg-white bg-opacity-90 rounded-xl p-6 shadow-lg">
+            <h1 class="text-2xl md:text-3xl font-bold text-gray-800 mb-2">Movement Interpreter</h1>
+            <p class="text-gray-600 mb-6">This demo simulates detecting human movements and interpreting their meaning</p>
+            
+            <div class="flex flex-col md:flex-row gap-6">
+                <!-- Camera Feed Section -->
+                <div class="w-full md:w-2/3">
+                    <div class="camera-feed bg-gray-900 aspect-video relative">
+                        <div id="cameraPlaceholder" class="absolute inset-0 flex items-center justify-center">
+                            <div class="text-center">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 mx-auto text-gray-500 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                </svg>
+                                <p class="text-gray-400">Camera feed will appear here</p>
+                            </div>
+                        </div>
+                        <video id="videoElement" class="w-full h-full object-cover hidden"></video>
+                        
+                        <!-- Detection elements will be added here dynamically -->
+                    </div>
+                    
+                    <div class="mt-4 flex justify-between items-center">
+                        <div class="flex items-center">
+                            <span id="statusDot" class="status-dot inactive mr-2"></span>
+                            <span id="statusText" class="text-sm text-gray-700">Detection inactive</span>
+                        </div>
+                        <button id="startButton" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg transition-colors">
+                            Start Camera
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Interpretation Section -->
+                <div class="w-full md:w-1/3">
+                    <div class="bg-gray-100 rounded-lg p-4 h-full">
+                        <h2 class="text-lg font-semibold text-gray-800 mb-3 flex items-center">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2 text-indigo-600" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd" />
+                            </svg>
+                            Interpretation
+                        </h2>
+                        <div class="mb-4">
+                            <div class="bg-white rounded-lg p-3 shadow-sm">
+                                <p class="text-sm text-gray-500 mb-1">Current gesture:</p>
+                                <p id="currentGesture" class="text-lg font-medium text-gray-800">None detected</p>
+                            </div>
+                        </div>
+                        <h3 class="text-sm font-medium text-gray-700 mb-2">Recent movements:</h3>
+                        <div id="gestureHistory" class="gesture-history bg-white rounded-lg p-3 shadow-sm">
+                            <p class="text-sm text-gray-400 italic">No movements detected yet</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Controls Section -->
+            <div class="mt-6 bg-gray-100 rounded-lg p-4">
+                <h2 class="text-lg font-semibold text-gray-800 mb-3">Demo Controls</h2>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <button class="gesture-btn bg-white hover:bg-gray-50 border border-gray-300 rounded-lg p-3 text-center transition-colors" data-gesture="wave">
+                        <span class="block text-2xl mb-1">👋</span>
+                        <span class="text-sm font-medium text-gray-700">Wave</span>
+                    </button>
+                    <button class="gesture-btn bg-white hover:bg-gray-50 border border-gray-300 rounded-lg p-3 text-center transition-colors" data-gesture="thumbs-up">
+                        <span class="block text-2xl mb-1">👍</span>
+                        <span class="text-sm font-medium text-gray-700">Thumbs Up</span>
+                    </button>
+                    <button class="gesture-btn bg-white hover:bg-gray-50 border border-gray-300 rounded-lg p-3 text-center transition-colors" data-gesture="peace">
+                        <span class="block text-2xl mb-1">✌️</span>
+                        <span class="text-sm font-medium text-gray-700">Peace Sign</span>
+                    </button>
+                    <button class="gesture-btn bg-white hover:bg-gray-50 border border-gray-300 rounded-lg p-3 text-center transition-colors" data-gesture="point">
+                        <span class="block text-2xl mb-1">👆</span>
+                        <span class="text-sm font-medium text-gray-700">Pointing</span>
+                    </button>
+                    <button class="gesture-btn bg-white hover:bg-gray-50 border border-gray-300 rounded-lg p-3 text-center transition-colors" data-gesture="clap">
+                        <span class="block text-2xl mb-1">👏</span>
+                        <span class="text-sm font-medium text-gray-700">Clapping</span>
+                    </button>
+                    <button class="gesture-btn bg-white hover:bg-gray-50 border border-gray-300 rounded-lg p-3 text-center transition-colors" data-gesture="fist">
+                        <span class="block text-2xl mb-1">✊</span>
+                        <span class="text-sm font-medium text-gray-700">Fist</span>
+                    </button>
+                </div>
+                <div class="mt-4">
+                    <p class="text-sm text-gray-500">
+                        <span class="font-medium">Note:</span> This is a demo that simulates movement detection. Click the gesture buttons to simulate detection.
+                        In a real implementation, computer vision algorithms would analyze the camera feed.
+                    </p>
+                </div>
+            </div>
+        </div>
+        
+        <div class="mt-4 text-center text-white text-sm opacity-70">
+            <p>DEMO: This is a frontend simulation of movement detection</p>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const videoElement = document.getElementById('videoElement');
+            const cameraPlaceholder = document.getElementById('cameraPlaceholder');
+            const startButton = document.getElementById('startButton');
+            const statusDot = document.getElementById('statusDot');
+            const statusText = document.getElementById('statusText');
+            const currentGesture = document.getElementById('currentGesture');
+            const gestureHistory = document.getElementById('gestureHistory');
+            const cameraFeed = document.querySelector('.camera-feed');
+            
+            let cameraActive = false;
+            let detectionActive = false;
+            
+            // Gesture meanings
+            const gestureMeanings = {
+                'wave': 'Greeting or goodbye',
+                'thumbs-up': 'Approval or agreement',
+                'peace': 'Peace or victory',
+                'point': 'Indicating direction or object',
+                'clap': 'Applause or appreciation',
+                'fist': 'Solidarity or determination'
+            };
+            
+            // Start camera button
+            startButton.addEventListener('click', function() {
+                if (!cameraActive) {
+                    startCamera();
+                } else {
+                    stopCamera();
+                }
+            });
+            
+            // Start camera function
+            function startCamera() {
+                if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                    navigator.mediaDevices.getUserMedia({ video: true })
+                        .then(function(stream) {
+                            videoElement.srcObject = stream;
+                            videoElement.play();
+                            videoElement.classList.remove('hidden');
+                            cameraPlaceholder.classList.add('hidden');
+                            cameraActive = true;
+                            startButton.textContent = 'Stop Camera';
+                            startButton.classList.replace('bg-indigo-600', 'bg-red-600');
+                            startButton.classList.replace('hover:bg-indigo-700', 'hover:bg-red-700');
+                            
+                            // Start simulated detection after a short delay
+                            setTimeout(function() {
+                                startDetection();
+                            }, 1500);
+                        })
+                        .catch(function(err) {
+                            console.error("Error accessing camera: ", err);
+                            alert("Could not access camera. Please check permissions.");
+                        });
+                } else {
+                    alert("Your browser does not support camera access.");
+                }
+            }
+            
+            // Stop camera function
+            function stopCamera() {
+                if (videoElement.srcObject) {
+                    const tracks = videoElement.srcObject.getTracks();
+                    tracks.forEach(track => track.stop());
+                    videoElement.srcObject = null;
+                    videoElement.classList.add('hidden');
+                    cameraPlaceholder.classList.remove('hidden');
+                    cameraActive = false;
+                    startButton.textContent = 'Start Camera';
+                    startButton.classList.replace('bg-red-600', 'bg-indigo-600');
+                    startButton.classList.replace('hover:bg-red-700', 'hover:bg-indigo-700');
+                    
+                    // Stop detection
+                    stopDetection();
+                }
+            }
+            
+            // Start detection simulation
+            function startDetection() {
+                detectionActive = true;
+                statusDot.classList.replace('inactive', 'active');
+                statusText.textContent = 'Detection active';
+                
+                // Clear any existing detection elements
+                clearDetectionElements();
+                
+                // Add initial detection box
+                addDetectionBox();
+            }
+            
+            // Stop detection simulation
+            function stopDetection() {
+                detectionActive = false;
+                statusDot.classList.replace('active', 'inactive');
+                statusText.textContent = 'Detection inactive';
+                currentGesture.textContent = 'None detected';
+                
+                // Clear detection elements
+                clearDetectionElements();
+            }
+            
+            // Clear detection elements
+            function clearDetectionElements() {
+                const detectionElements = cameraFeed.querySelectorAll('.detection-box, .gesture-indicator');
+                detectionElements.forEach(el => el.remove());
+            }
+            
+            // Add detection box
+            function addDetectionBox() {
+                if (!detectionActive) return;
+                
+                const box = document.createElement('div');
+                box.className = 'detection-box';
+                
+                // Random position within the camera feed
+                const boxWidth = 80 + Math.random() * 60;
+                const boxHeight = 80 + Math.random() * 60;
+                
+                const maxX = cameraFeed.offsetWidth - boxWidth;
+                const maxY = cameraFeed.offsetHeight - boxHeight;
+                
+                const left = Math.random() * maxX;
+                const top = Math.random() * maxY;
+                
+                box.style.width = boxWidth + 'px';
+                box.style.height = boxHeight + 'px';
+                box.style.left = left + 'px';
+                box.style.top = top + 'px';
+                
+                cameraFeed.appendChild(box);
+                
+                // Animate the box
+                setTimeout(() => {
+                    if (detectionActive) {
+                        box.style.left = (Math.random() * maxX) + 'px';
+                        box.style.top = (Math.random() * maxY) + 'px';
+                    }
+                }, 1000);
+            }
+            
+            // Gesture button click handlers
+            document.querySelectorAll('.gesture-btn').forEach(button => {
+                button.addEventListener('click', function() {
+                    if (!cameraActive) {
+                        alert('Please start the camera first');
+                        return;
+                    }
+                    
+                    const gesture = this.getAttribute('data-gesture');
+                    detectGesture(gesture);
+                });
+            });
+            
+            // Detect gesture
+            function detectGesture(gesture) {
+                // Clear existing indicators
+                const existingIndicators = cameraFeed.querySelectorAll('.gesture-indicator');
+                existingIndicators.forEach(el => el.remove());
+                
+                // Add new indicator
+                const indicator = document.createElement('div');
+                indicator.className = 'gesture-indicator';
+                indicator.textContent = gesture.replace('-', ' ');
+                
+                // Position near the detection box if it exists
+                const box = cameraFeed.querySelector('.detection-box');
+                if (box) {
+                    const boxRect = box.getBoundingClientRect();
+                    const feedRect = cameraFeed.getBoundingClientRect();
+                    
+                    indicator.style.left = (boxRect.left - feedRect.left + boxRect.width / 2) + 'px';
+                    indicator.style.top = (boxRect.top - feedRect.top - 30) + 'px';
+                    indicator.style.transform = 'translateX(-50%)';
+                } else {
+                    // Fallback position
+                    indicator.style.left = '50%';
+                    indicator.style.top = '20px';
+                    indicator.style.transform = 'translateX(-50%)';
+                }
+                
+                cameraFeed.appendChild(indicator);
+                
+                // Update current gesture
+                const meaning = gestureMeanings[gesture] || 'Unknown meaning';
+                currentGesture.textContent = `${gesture.replace('-', ' ')} - ${meaning}`;
+                
+                // Add to history
+                addToHistory(gesture);
+                
+                // Animate the indicator
+                setTimeout(() => {
+                    if (indicator.parentNode) {
+                        indicator.style.opacity = '0';
+                        setTimeout(() => {
+                            if (indicator.parentNode) {
+                                indicator.remove();
+                            }
+                        }, 500);
+                    }
+                }, 2000);
+                
+                // Move detection box
+                const box = cameraFeed.querySelector('.detection-box');
+                if (box) {
+                    const maxX = cameraFeed.offsetWidth - box.offsetWidth;
+                    const maxY = cameraFeed.offsetHeight - box.offsetHeight;
+                    
+                    box.style.left = (Math.random() * maxX) + 'px';
+                    box.style.top = (Math.random() * maxY) + 'px';
+                }
+            }
+            
+            // Add gesture to history
+            function addToHistory(gesture) {
+                // Clear "no movements" message if it exists
+                if (gestureHistory.querySelector('.text-gray-400')) {
+                    gestureHistory.innerHTML = '';
+                }
+                
+                const entry = document.createElement('div');
+                entry.className = 'mb-2 pb-2 border-b border-gray-100 last:border-0 last:mb-0 last:pb-0';
+                
+                const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                const meaning = gestureMeanings[gesture] || 'Unknown meaning';
+                
+                entry.innerHTML = `
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <p class="font-medium text-gray-800">${gesture.replace('-', ' ')}</p>
+                            <p class="text-sm text-gray-600">${meaning}</p>
+                        </div>
+                        <span class="text-xs text-gray-400">${time}</span>
+                    </div>
+                `;
+                
+                gestureHistory.insertBefore(entry, gestureHistory.firstChild);
+            }
+        });
+    </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a14c263803077f12',t:'MTc4Mjk3OTU2OC4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
